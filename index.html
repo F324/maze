@@ -26,9 +26,11 @@ canvas#c{display:block;width:100%;height:100%;touch-action:none}
 label.ck{display:flex;align-items:center;gap:6px;margin-top:4px;cursor:pointer}
 #mm{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;width:150px;height:150px;border-radius:10px;background:var(--panel)}
 #msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:28px;font-weight:700;text-align:center;background:rgba(0,0,0,.55);color:#fff}
-#pad{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);right:16px;display:none;gap:10px}
+#pad{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);right:16px;display:flex;gap:10px}
 #pad button{width:56px;height:56px;border-radius:50%;border:0;background:var(--panel);color:var(--ink);font-size:20px}
-@media (pointer:coarse){#pad{display:flex}}
+#xh{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;border:2px solid #fff;mix-blend-mode:difference;display:none;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--panel);padding:8px 12px;border-radius:8px;display:none;font-size:13px;max-width:90%;word-break:break-all}
+#toast a{color:var(--accent)}
 #tg{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);left:10px;display:flex;gap:8px}
 #tg button{padding:7px 11px;border-radius:8px;border:1px solid var(--accent);background:var(--panel);color:var(--ink);font:12px system-ui,sans-serif;cursor:pointer}
 #tg{flex-wrap:wrap;max-width:calc(100% - 20px)}
@@ -58,11 +60,13 @@ label.ck{display:flex;align-items:center;gap:6px;margin-top:4px;cursor:pointer}
     <label class="ck"><input class="fk" type="checkbox" value="silver"> Silver</label>
     <label class="ck"><input class="fk" type="checkbox" value="white"> White gallery</label>
     <div class="row"><label class="ck" style="margin:0;flex:1"><input id="led" type="checkbox" checked> Ceiling LEDs</label><input type="color" id="cl" value="#fff1d0"></div>
+    <div class="row"><span>Ad link</span><input id="al" type="url" placeholder="https://advertiser…" style="width:140px;font:inherit;color:var(--ink);background:transparent;border:1px solid rgba(128,128,128,.6);border-radius:6px;padding:3px 5px"></div>
   </details>
-  <small>Click the scene, then WASD / arrows to walk, mouse to look. On touch: drag to look, use the buttons. Find the glowing green exit.</small>
+  <small>Click a picture to view it up close; click an ad to open its advertiser link (set your own in “Ad link”). Click the scene, then WASD / arrows to walk, mouse to look. On touch: drag to look. Find the glowing green exit.</small>
 </div>
-<div id="tg"><button id="tp">Hide form (H)</button><button id="tm">Hide map (M)</button><button id="tt">Tilt: off</button></div>
+<div id="tg"><button id="tp">Hide form (H)</button><button id="tm">Hide map (M)</button><button id="tb">Hide buttons (B)</button><button id="tt">Tilt: off</button></div>
 <div id="pad"><button id="bl">◀</button><button id="bf">▲</button><button id="bb">▼</button><button id="br">▶</button></div>
+<div id="xh"></div><div id="toast"></div>
 <div id="msg">You found the exit!<br>Press “New maze” to play again.</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -93,7 +97,7 @@ function makeAd(i){const[a,b,col]=adData[i%adData.length];const c=document.creat
   g.fillStyle=col;g.fillRect(0,0,480,300);g.fillStyle='rgba(255,255,255,.12)';g.beginPath();g.arc(400,60,120,0,7);g.fill();
   g.fillStyle='#fff';g.textAlign='center';g.font='bold 54px system-ui,sans-serif';g.fillText(a,240,140);g.font='32px system-ui,sans-serif';g.fillText(b,240,200);
   g.fillStyle='#ffd43b';g.fillRect(0,0,64,30);g.fillStyle='#000';g.font='bold 18px system-ui';g.fillText('AD',32,22);
-  return{t:tex(c),a:480/300}}
+  return{t:tex(c),a:480/300,url:'https://example.com/ad/'+(i%adData.length+1)}}
 const defArt=[...Array(8)].map(makeArt),defAds=[...Array(6)].map((_,i)=>makeAd(i));
 const goldTex=(()=>{const c=cvs(64),g=c.getContext('2d');
   const gr=g.createLinearGradient(0,0,64,64);gr.addColorStop(0,'#ebcb6c');gr.addColorStop(.5,'#b98a2e');gr.addColorStop(1,'#dcb44e');g.fillStyle=gr;g.fillRect(0,0,64,64);
@@ -152,7 +156,7 @@ $('fa').onchange=pick;$('ff').onchange=pick;
 $('nm').onclick=()=>build(true);
 
 /* ---------- maze ---------- */
-let grid,group,goal,px,pz,yaw=0,pitch=0,done=false;const M={};
+let grid,group,goal,px,pz,yaw=0,pitch=0,done=false,pics=[],wallMesh,fly=null;const M={};
 function gen(){
   grid=[...Array(W)].map(()=>Array(W).fill(1));const st=[[1,1]];grid[1][1]=0;
   while(st.length){const[x,y]=st[st.length-1];
@@ -164,14 +168,14 @@ function gen(){
 
 function build(fresh){
   if(group){group.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});scene.remove(group)}
-  group=new THREE.Group();scene.add(group);
+  group=new THREE.Group();scene.add(group);pics=[];
   if(fresh){gen();done=false;$('msg').style.display='none'}
   const pw=$('pw').value,pf=$('pf').value;
   const sel=[...document.querySelectorAll('.fk:checked')].map(e=>e.value);if(!sel.length)sel.push('gold');
   const wallMat=M.wall=new THREE.MeshLambertMaterial({color:$('cw').value,map:wallTex(pw)});
   const walls=[];grid.forEach((r,y)=>r.forEach((v,x)=>v&&walls.push([x,y])));
   const im=new THREE.InstancedMesh(new THREE.BoxGeometry(CS,H,CS),wallMat,walls.length),m=new THREE.Matrix4();
-  walls.forEach(([x,y],i)=>{m.setPosition(x*CS+CS/2,H/2,y*CS+CS/2);im.setMatrixAt(i,m)});group.add(im);
+  walls.forEach(([x,y],i)=>{m.setPosition(x*CS+CS/2,H/2,y*CS+CS/2);im.setMatrixAt(i,m)});group.add(im);wallMesh=im;
   [[.12,.06,'cb'],[.22,H-.11,'cn']].forEach(([hh,yy,id])=>{const mt=M[id]=new THREE.MeshLambertMaterial({color:$(id).value});
     const b=new THREE.InstancedMesh(new THREE.BoxGeometry(CS+.08,hh,CS+.08),mt,walls.length);
     walls.forEach(([x,y],i)=>{m.setPosition(x*CS+CS/2,yy,y*CS+CS/2);b.setMatrixAt(i,m)});group.add(b)});
@@ -210,7 +214,8 @@ function build(fresh){
       if(fs.mat)put(new THREE.Mesh(new THREE.PlaneGeometry(w+2*pad,h+2*pad),new THREE.MeshBasicMaterial({color:fs.mat})),.127,cy);
       if(fs.lipHi)put(new THREE.Mesh(new THREE.PlaneGeometry(w+.12,h+.12),new THREE.MeshBasicMaterial({color:fs.lipHi})),.127,cy);
       put(new THREE.Mesh(new THREE.PlaneGeometry(w+.03,h+.03),new THREE.MeshBasicMaterial({color:0x1a120a})),.13,cy)}
-    put(new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:s.t})),.135,cy);
+    const dd=put(new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:s.t})),.135,cy);
+    dd.userData={ad:isAd,url:s.url,cx,cz,dx,dz,ry,ow,oh};pics.push(dd);
   })});
   goal=[(W-2)*CS+CS/2,(W-2)*CS+CS/2];
   const gm=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,2.6,24),new THREE.MeshBasicMaterial({color:0x40e070,transparent:true,opacity:.6}));
@@ -228,14 +233,26 @@ document.querySelectorAll('.fk').forEach(e=>e.onchange=()=>build(false));
 
 /* ---------- controls ---------- */
 const keys={};let fwd=0,trn=0,tilt=false,tb0=90,tbt=90,tgm=0,cal=false,gotTilt=false;
-addEventListener('keydown',e=>keys[e.code]=1);addEventListener('keyup',e=>keys[e.code]=0);
-cv.addEventListener('click',()=>{if(!('ontouchstart' in window))cv.requestPointerLock&&cv.requestPointerLock()});
+addEventListener('keydown',e=>{if(!/INPUT|SELECT/.test(e.target.tagName))keys[e.code]=1});addEventListener('keyup',e=>keys[e.code]=0);
+const ray=new THREE.Raycaster();
+function openAd(u){const c=$('al').value.trim(),url=/^https?:\/\//i.test(c)?c:u,w=window.open(url,'_blank');
+  if(w){w.opener=null;return}
+  const t=$('toast');t.textContent='';const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent='Open advertiser: '+url;t.appendChild(a);t.style.display='block';clearTimeout(openAd.k);openAd.k=setTimeout(()=>t.style.display='none',8000)}
+function flyTo(u){const d=Math.max(1.2,Math.min(1.95,Math.max(u.oh/2/.7,u.ow/2/(.7*cam.aspect))*1.05));
+  let dy=u.ry-yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));
+  fly={t:0,x0:px,z0:pz,x1:u.cx+u.dx*d,z1:u.cz+u.dz*d,y0:yaw,dy,p0:pitch}}
+cv.addEventListener('click',e=>{const locked=document.pointerLockElement===cv;
+  ray.setFromCamera(locked?new THREE.Vector2(0,0):new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),cam);
+  const hit=ray.intersectObjects([...pics,wallMesh],false)[0],u=hit&&hit.object.userData;
+  if(u&&u.ow&&hit.distance<14){u.ad?openAd(u.url):flyTo(u)}
+  else if(!('ontouchstart' in window)&&!locked)cv.requestPointerLock&&cv.requestPointerLock()});
+document.addEventListener('pointerlockchange',()=>$('xh').style.display=document.pointerLockElement===cv?'block':'none');
 addEventListener('mousemove',e=>{if(document.pointerLockElement===cv){yaw-=e.movementX*.0025;pitch=Math.max(-1,Math.min(1,pitch-e.movementY*.0025))}});
 let tx=null;
 cv.addEventListener('touchstart',e=>{tx=[e.touches[0].clientX,e.touches[0].clientY]});
 cv.addEventListener('touchmove',e=>{if(!tx)return;const t=e.touches[0];yaw-=(t.clientX-tx[0])*.005;pitch=Math.max(-1,Math.min(1,pitch-(t.clientY-tx[1])*.003));tx=[t.clientX,t.clientY]});
-[['bf',1],['bb',-1]].forEach(([id,v])=>{const b=$(id);b.addEventListener('touchstart',e=>{e.preventDefault();fwd=v});['touchend','touchcancel'].forEach(n=>b.addEventListener(n,()=>fwd=0))});
-[['bl',1],['br',-1]].forEach(([id,v])=>{const b=$(id);b.addEventListener('touchstart',e=>{e.preventDefault();trn=v});['touchend','touchcancel'].forEach(n=>b.addEventListener(n,()=>trn=0))});
+const hold=(id,fn)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture&&b.setPointerCapture(e.pointerId);fn(1)});['pointerup','pointercancel'].forEach(n=>b.addEventListener(n,()=>fn(0)));b.addEventListener('contextmenu',e=>e.preventDefault())};
+hold('bf',v=>fwd=v);hold('bb',v=>fwd=-v);hold('bl',v=>trn=v);hold('br',v=>trn=-v);
 function blocked(x,z){const r=.45;
   for(const[ox,oz]of[[-r,-r],[r,-r],[-r,r],[r,r]]){const gx=Math.floor((x+ox)/CS),gz=Math.floor((z+oz)/CS);if(gx<0||gz<0||gx>=W||gz>=W||grid[gz][gx])return true}
   return false}
@@ -254,13 +271,15 @@ function loop(t){
   yaw+=((keys.ArrowLeft?1:0)-(keys.ArrowRight?1:0)+trn-tr)*1.8*dt;
   const sp=4*dt,vx=(-Math.sin(yaw)*f+Math.cos(yaw)*sd)*sp,vz=(-Math.cos(yaw)*f-Math.sin(yaw)*sd)*sp;
   if(!blocked(px+vx,pz))px+=vx;if(!blocked(px,pz+vz))pz+=vz;
+  if(fly&&(fwd||trn||tf||tr||keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD||keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight))fly=null;
+  if(fly){fly.t=Math.min(1,fly.t+dt/.9);const e=fly.t*fly.t*(3-2*fly.t);px=fly.x0+(fly.x1-fly.x0)*e;pz=fly.z0+(fly.z1-fly.z0)*e;yaw=fly.y0+fly.dy*e;pitch=fly.p0*(1-e);if(fly.t>=1)fly=null}
   cam.position.set(px,1.6,pz);cam.rotation.set(pitch,yaw,0);lamp.position.set(px,2.4,pz);
   if(!done&&Math.hypot(px-goal[0],pz-goal[1])<1.2){done=true;$('msg').style.display='flex'}
   drawMap();renderer.render(scene,cam);requestAnimationFrame(loop)}
 function toggle(id,btn,name,key){const e=$(id),b=$(btn);
   const f=()=>{const hid=e.style.display==='none';e.style.display=hid?'':'none';b.textContent=(hid?'Hide ':'Show ')+name+' ('+key+')'};
   b.onclick=f;addEventListener('keydown',ev=>{if(ev.code==='Key'+key&&!/INPUT|SELECT/.test(ev.target.tagName))f()})}
-toggle('ui','tp','form','H');toggle('mm','tm','map','M');
+toggle('ui','tp','form','H');toggle('mm','tm','map','M');toggle('pad','tb','buttons','B');
 function onO(e){if(e.gamma==null)return;gotTilt=true;tgm=e.gamma;tbt=e.beta;if(cal){tb0=e.beta;cal=false}}
 $('tt').onclick=async()=>{const b=$('tt');
   if(tilt){tilt=false;removeEventListener('deviceorientation',onO);b.textContent='Tilt: off';return}
