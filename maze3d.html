@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gallery Maze 3D</title>
+<meta name="claude:search" content="A first-person 3D gallery maze you walk through in the browser. Walls show your uploaded pictures in selectable frames plus ad banners. A style form changes wall, floor, ceiling colors and patterns, frame types, and ceiling LED lights. Similar to a virtual art gallery maze game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f2f0ea;--panel:rgba(255,255,255,.9);--ink:#1c1b19;--accent:#d9480f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101216;--panel:rgba(24,26,32,.9);--ink:#f1efe9;--accent:#ff8a4c}}
+:root[data-theme="dark"]{--bg:#101216;--panel:rgba(24,26,32,.9);--ink:#f1efe9;--accent:#ff8a4c}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+canvas#c{display:block;width:100%;height:100%;touch-action:none}
+#ui{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;width:250px;max-height:calc(100% - 80px);overflow:auto;background:var(--panel);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.4;backdrop-filter:blur(6px)}
+#ui h1{font-size:15px;margin:0 0 6px}
+#ui label.fl,#ui button{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:7px 9px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--ink);font:inherit;cursor:pointer;text-align:center}
+#ui button.p{background:var(--accent);color:#fff}
+#ui input[type=file]{display:none}
+#ui small{display:block;margin-top:6px;opacity:.75}
+#ui details{margin-top:8px;border-top:1px solid rgba(128,128,128,.35);padding-top:6px}
+#ui summary{cursor:pointer;font-weight:600}
+.row{display:flex;align-items:center;gap:6px;margin-top:6px}
+.row span{flex:1}
+#ui select,#ui input[type=color]{font:inherit;color:var(--ink);background:transparent;border:1px solid rgba(128,128,128,.6);border-radius:6px;padding:2px 4px}
+#ui input[type=color]{width:38px;height:26px;padding:0}
+label.ck{display:flex;align-items:center;gap:6px;margin-top:4px;cursor:pointer}
+#mm{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;width:150px;height:150px;border-radius:10px;background:var(--panel)}
+#msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:28px;font-weight:700;text-align:center;background:rgba(0,0,0,.55);color:#fff}
+#pad{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);right:16px;display:flex;gap:10px}
+#pad button{width:56px;height:56px;border-radius:50%;border:0;background:var(--panel);color:var(--ink);font-size:20px}
+#xh{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;border:2px solid #fff;mix-blend-mode:difference;display:none;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--panel);padding:8px 12px;border-radius:8px;display:none;font-size:13px;max-width:90%;word-break:break-all}
+#toast a{color:var(--accent)}
+#tg{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);left:10px;display:flex;gap:8px}
+#tg button{padding:7px 11px;border-radius:8px;border:1px solid var(--accent);background:var(--panel);color:var(--ink);font:12px system-ui,sans-serif;cursor:pointer}
+#tg{flex-wrap:wrap;max-width:calc(100% - 20px)}
+@media (pointer:fine){#tt{display:none}}
+@media (pointer:coarse){#tg{bottom:calc(env(safe-area-inset-bottom,0px) + 90px)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="mm" width="150" height="150"></canvas>
+<div id="ui">
+  <h1>Gallery Maze 3D</h1>
+  <label class="fl">Choose images<input id="fa" type="file" accept="image/*" multiple></label>
+  <label class="fl">Choose image folder<input id="ff" type="file" webkitdirectory directory multiple></label>
+  <button class="p" id="nm">New maze</button>
+  <small id="st">Sample art is shown until you add your own.</small>
+  <details open><summary>Style</summary>
+    <div class="row"><span>Walls</span><input type="color" id="cw" value="#862626"><select id="pw"><option value="none">Plain</option><option value="stripes">Stripes</option><option value="damask">Damask</option><option value="dots">Dots</option></select></div>
+    <div class="row"><span>Floor</span><input type="color" id="cf" value="#ffffff" title="Floor tint"><select id="pf"><option value="parquet">Parquet</option><option value="planks">Long planks</option><option value="marble">Marble tiles</option><option value="carpet">Carpet</option></select></div>
+    <div class="row"><span>Ceiling</span><input type="color" id="cc" value="#dcd8cf"></div>
+    <div class="row"><span>Baseboard</span><input type="color" id="cb" value="#c9a878"></div>
+    <div class="row"><span>Crown molding</span><input type="color" id="cn" value="#4a1212"></div>
+    <div style="margin-top:8px;font-weight:600">Frames (random mix)</div>
+    <label class="ck"><input class="fk" type="checkbox" value="gold" checked> Ornate gold</label>
+    <label class="ck"><input class="fk" type="checkbox" value="walnut"> Dark walnut</label>
+    <label class="ck"><input class="fk" type="checkbox" value="black"> Modern black</label>
+    <label class="ck"><input class="fk" type="checkbox" value="silver"> Silver</label>
+    <label class="ck"><input class="fk" type="checkbox" value="white"> White gallery</label>
+    <div class="row"><label class="ck" style="margin:0;flex:1"><input id="led" type="checkbox" checked> Ceiling LEDs</label><input type="color" id="cl" value="#fff1d0"></div>
+    <div class="row"><span>All ads</span><input id="al" type="url" placeholder="https://advertiser…" style="width:140px;font:inherit;color:var(--ink);background:transparent;border:1px solid rgba(128,128,128,.6);border-radius:6px;padding:3px 5px"></div>
+    <details><summary>Link per ad</summary><div id="adl"></div><small>A link set here wins over “All ads” (sample ads only; ads from an ad folder use the links file). Blank = use “All ads”.</small></details>
+  </details>
+  <small>Click a picture to view it up close; click an ad to open its advertiser link (set your own in “Ad link”). Click the scene, then WASD / arrows to walk, mouse to look. On touch: drag to look. Find the glowing green exit.</small>
+</div>
+<div id="tg"><button id="tp">Hide form (H)</button><button id="tm">Hide map (M)</button><button id="tb">Hide buttons (B)</button><button id="tt">Tilt: off</button><button id="vr">Enter VR</button></div>
+<div id="pad"><button id="bl">◀</button><button id="bf">▲</button><button id="bb">▼</button><button id="br">▶</button></div>
+<div id="xh"></div><div id="toast"></div>
+<div id="msg">You found the exit!<br>Press “New maze” to play again.</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const CS=4,H=3.2,N=10,W=2*N+1,$=id=>document.getElementById(id),R=(a,b)=>a+Math.random()*(b-a);
+const cv=$('c');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0d0f14);
+scene.fog=new THREE.Fog(0x0d0f14,6,30);
+const cam=new THREE.PerspectiveCamera(70,1,.1,100);cam.rotation.order='YXZ';const rig=new THREE.Group();rig.add(cam);scene.add(rig);renderer.xr.enabled=true;
+const amb=new THREE.AmbientLight(0xffffff,.9);scene.add(amb);
+const lamp=new THREE.PointLight(0xfff0d8,1.1,16);scene.add(lamp);
+function resize(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+/* ---------- textures ---------- */
+function tex(c,rep){const t=new THREE.Texture(c);t.needsUpdate=true;t.anisotropy=4;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1])}return t}
+function cvs(s){const c=document.createElement('canvas');c.width=c.height=s;return c}
+const userImgs=[],adImgs=[];
+function makeArt(){const c=document.createElement('canvas');c.width=400;c.height=300;const g=c.getContext('2d');
+  const h=R(0,360),gr=g.createLinearGradient(0,0,400,300);gr.addColorStop(0,`hsl(${h},70%,55%)`);gr.addColorStop(1,`hsl(${h+60},70%,30%)`);
+  g.fillStyle=gr;g.fillRect(0,0,400,300);
+  for(let i=0;i<9;i++){g.fillStyle=`hsla(${h+R(-90,90)},80%,${R(40,80)}%,.65)`;g.beginPath();if(i%2)g.arc(R(0,400),R(0,300),R(20,80),0,7);else g.rect(R(0,320),R(0,220),R(40,140),R(30,120));g.fill()}
+  return{t:tex(c),a:4/3}}
+const adData=[['MEGA SALE','50% OFF','#e03131'],['FRESH COFFEE','Open 24/7','#5f3dc4'],['NEW PHONE','Pre-order now','#0b7285'],['PIZZA NIGHT','2 for 1','#e8590c'],['FLY AWAY','Tickets from $99','#1864ab'],['GYM PASS','First month free','#2b8a3e']];
+function makeAd(i){const[a,b,col]=adData[i%adData.length];const c=document.createElement('canvas');c.width=480;c.height=300;const g=c.getContext('2d');
+  g.fillStyle=col;g.fillRect(0,0,480,300);g.fillStyle='rgba(255,255,255,.12)';g.beginPath();g.arc(400,60,120,0,7);g.fill();
+  g.fillStyle='#fff';g.textAlign='center';g.font='bold 54px system-ui,sans-serif';g.fillText(a,240,140);g.font='32px system-ui,sans-serif';g.fillText(b,240,200);
+  g.fillStyle='#ffd43b';g.fillRect(0,0,64,30);g.fillStyle='#000';g.font='bold 18px system-ui';g.fillText('AD',32,22);
+  return{t:tex(c),a:480/300,idx:i%adData.length,url:'https://example.com/ad/'+(i%adData.length+1)}}
+const defArt=[...Array(8)].map(makeArt),defAds=[...Array(6)].map((_,i)=>makeAd(i));
+const goldTex=(()=>{const c=cvs(64),g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,64,64);gr.addColorStop(0,'#ebcb6c');gr.addColorStop(.5,'#b98a2e');gr.addColorStop(1,'#dcb44e');g.fillStyle=gr;g.fillRect(0,0,64,64);
+  g.strokeStyle='#7a5518';g.lineWidth=2;g.strokeRect(1,1,62,62);g.beginPath();g.ellipse(32,32,14,26,0,0,7);g.stroke();g.beginPath();g.ellipse(32,32,7,17,0,0,7);g.stroke();
+  g.beginPath();g.moveTo(32,8);g.lineTo(32,56);g.stroke();g.fillStyle='rgba(255,240,170,.5)';g.beginPath();g.ellipse(26,24,4,9,0,0,7);g.fill();
+  return tex(c,[1,1])})();
+const shadowTex=(()=>{const c=cvs(128),g=c.getContext('2d');g.shadowColor='rgba(0,0,0,.85)';g.shadowBlur=22;g.shadowOffsetX=1000;g.fillStyle='#000';g.fillRect(34-1000,34,60,60);return tex(c)})();
+
+/* wall patterns (light grey on white, tinted by wall colour) */
+function wallTex(type){if(type==='none')return null;const c=cvs(256),g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,256,256);
+  g.fillStyle='rgba(0,0,0,.14)';g.strokeStyle='rgba(0,0,0,.16)';g.lineWidth=2;
+  if(type==='stripes')for(let x=0;x<256;x+=32)g.fillRect(x,0,16,256);
+  else if(type==='dots')for(let y=16;y<256;y+=32)for(let x=16;x<256;x+=32){g.beginPath();g.arc(x,y,5,0,7);g.fill()}
+  else for(let i=0;i<2;i++)for(let j=0;j<2;j++){const x=64+i*128,y=64+j*128;g.beginPath();g.moveTo(x,y-50);g.quadraticCurveTo(x+34,y,x,y+50);g.quadraticCurveTo(x-34,y,x,y-50);g.fill();g.beginPath();g.arc(x,y,60,0,7);g.stroke()}
+  return tex(c,type==='stripes'?[8,1]:[3,2.4])}
+
+/* floors */
+function parquet(){const c=cvs(512),g=c.getContext('2d');g.fillStyle='#8a5a22';g.fillRect(0,0,512,512);
+  for(let a=0;a<4;a++)for(let b=0;b<4;b++){const v=(a+b)%2===0;for(let k=0;k<8;k++){
+    g.save();g.translate(a*128+(v?k*16:0),b*128+(v?0:k*16));if(v)g.transform(0,1,1,0,0,0);
+    g.fillStyle=`hsl(${R(29,38)},${R(62,80)}%,${R(52,68)}%)`;g.fillRect(.5,.5,127,15);
+    for(let i=0;i<4;i++){g.strokeStyle=Math.random()<.5?`rgba(120,60,10,${R(.1,.3)})`:`rgba(255,230,170,${R(.1,.25)})`;g.lineWidth=R(.5,1.2);const yy=R(2,14);g.beginPath();g.moveTo(0,yy);g.lineTo(128,yy+R(-1,1));g.stroke()}
+    g.restore()}}
+  return tex(c,[W*CS/.8,W*CS/.8])}
+function planks(){const c=cvs(512),g=c.getContext('2d');g.fillStyle='#2a1808';g.fillRect(0,0,512,512);
+  for(let k=0;k<8;k++){let y=0;while(y<512){const len=Math.min(R(140,340),512-y);
+    g.fillStyle=`hsl(${R(24,34)},${R(40,55)}%,${R(38,54)}%)`;g.fillRect(k*64+1,y+1,62,len-1);
+    for(let i=0;i<7;i++){g.strokeStyle=Math.random()<.5?`rgba(50,25,8,${R(.1,.3)})`:`rgba(255,225,170,${R(.08,.2)})`;g.lineWidth=R(.5,1.4);const x=k*64+R(3,60);g.beginPath();g.moveTo(x,y);g.lineTo(x+R(-2,2),y+len);g.stroke()}
+    y+=len}}
+  return tex(c,[W*CS/1.6,W*CS/1.6])}
+function marble(){const c=cvs(256),g=c.getContext('2d');
+  for(let i=0;i<2;i++)for(let j=0;j<2;j++){g.fillStyle=(i+j)%2?'#2b2b2e':'#f1eee8';g.fillRect(i*128,j*128,128,128);
+    for(let k=0;k<6;k++){g.strokeStyle=(i+j)%2?'rgba(255,255,255,.18)':'rgba(120,120,130,.3)';g.lineWidth=R(.5,1.6);g.beginPath();const x=i*128+R(0,128),y=j*128+R(0,128);g.moveTo(x,y);g.bezierCurveTo(x+R(-40,40),y+R(-40,40),x+R(-40,40),y+R(-40,40),i*128+R(0,128),j*128+R(0,128));g.stroke()}}
+  return tex(c,[W*CS/.8,W*CS/.8])}
+function carpet(){const c=cvs(256),g=c.getContext('2d');g.fillStyle='#e8e8e8';g.fillRect(0,0,256,256);
+  for(let i=0;i<4000;i++){g.fillStyle=Math.random()<.5?'rgba(0,0,0,.1)':'rgba(255,255,255,.35)';g.fillRect(R(0,256),R(0,256),1.5,1.5)}
+  return tex(c,[W*CS/1,W*CS/1])}
+const floors={parquet,planks,marble,carpet},floorShine={parquet:90,planks:60,marble:120,carpet:3};
+
+/* frame styles */
+const FR={
+  gold:{bw:.2,pad:.07,color:0xb98a2e,pattern:1,lipHi:0xe6c05a},
+  walnut:{bw:.14,pad:.12,color:0x4a2c16,mat:0xe9e1cf},
+  black:{bw:.06,pad:.2,color:0x111114,mat:0xf3f1ec},
+  silver:{bw:.12,pad:.06,color:0xc4c9d0,spec:0xffffff},
+  white:{bw:.08,pad:.26,color:0xf4f4f2,mat:0xfbfaf7}
+};
+
+/* ---------- uploads ---------- */
+function loadFiles(files){let n=0;
+  files.forEach(f=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+    userImgs.push({t:tex(im),a:im.width/im.height});
+    if(++n===files.length){$('st').textContent=`${userImgs.length} picture(s) loaded.`;build(false)}};im.src=r.result};r.readAsDataURL(f)})}
+const pick=e=>{const a=[...e.target.files].filter(f=>f.type.startsWith('image/'));if(a.length)loadFiles(a);e.target.value=''};
+$('fa').onchange=pick;$('ff').onchange=pick;
+function parseList(txt,name){const out=[],add=(f,u)=>{if(f&&/^https?:\/\//i.test(u||''))out.push({file:String(f).trim(),url:u.trim()})};
+  if(/\.json$/i.test(name)){try{const j=JSON.parse(txt);if(Array.isArray(j))j.forEach(o=>add(o.file||o.image||o.name,o.link||o.url));else Object.entries(j).forEach(([k,v])=>add(k,String(v)))}catch(e){}}
+  else txt.split(/\r?\n/).forEach(l=>{const x=l.match(/^\s*["']?(.+?)["']?\s*(?:[,;=\t]|\s)\s*["']?(https?:\/\/[^\s"']+)["']?\s*$/);if(x)add(x[1],x[2])});
+  return out}
+const loadImg=src=>new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=()=>res(null);im.src=src});
+/* reads ./adverts/links.txt (or .csv/.json) next to this page, then the images it names */
+async function loadAdverts(){
+  for(const n of ['links.txt','links.csv','links.json']){
+    try{const r=await fetch('adverts/'+n);if(!r.ok)continue;const list=parseList(await r.text(),n);let ok=0;
+      for(const it of list){const im=await loadImg('adverts/'+encodeURI(it.file.replace(/^\.?\//,'')));if(!im)continue;adImgs.push({t:tex(im),a:im.width/im.height,url:it.url});ok++}
+      if(ok){$('st').textContent=ok+' ad(s) loaded from the adverts folder.';build(false)}return}catch(e){}}}
+$('nm').onclick=()=>build(true);
+
+/* ---------- maze ---------- */
+let grid,group,goal,px,pz,yaw=0,pitch=0,done=false,pics=[],wallMesh,fly=null,lite=false;const M={};
+function gen(){
+  grid=[...Array(W)].map(()=>Array(W).fill(1));const st=[[1,1]];grid[1][1]=0;
+  while(st.length){const[x,y]=st[st.length-1];
+    const nb=[[2,0],[-2,0],[0,2],[0,-2]].map(d=>[x+d[0],y+d[1],d]).filter(n=>n[0]>0&&n[1]>0&&n[0]<W-1&&n[1]<W-1&&grid[n[1]][n[0]]);
+    if(!nb.length){st.pop();continue}
+    const n=nb[Math.floor(Math.random()*nb.length)];grid[y+n[2][1]/2][x+n[2][0]/2]=0;grid[n[1]][n[0]]=0;st.push([n[0],n[1]])}
+  for(let i=0;i<10;i++){const x=1+Math.floor(Math.random()*(W-2)),y=1+Math.floor(Math.random()*(W-2));
+    if(grid[y][x]&&((!grid[y][x-1]&&!grid[y][x+1]&&grid[y-1][x]&&grid[y+1][x])||(!grid[y-1][x]&&!grid[y+1][x]&&grid[y][x-1]&&grid[y][x+1])))grid[y][x]=0}}
+
+function build(fresh){
+  if(group){group.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});scene.remove(group)}
+  group=new THREE.Group();scene.add(group);pics=[];
+  if(fresh){gen();done=false;$('msg').style.display='none'}
+  const pw=$('pw').value,pf=$('pf').value;
+  const sel=[...document.querySelectorAll('.fk:checked')].map(e=>e.value);if(!sel.length)sel.push('gold');
+  const wallMat=M.wall=new THREE.MeshLambertMaterial({color:$('cw').value,map:wallTex(pw)});
+  const walls=[];grid.forEach((r,y)=>r.forEach((v,x)=>v&&walls.push([x,y])));
+  const im=new THREE.InstancedMesh(new THREE.BoxGeometry(CS,H,CS),wallMat,walls.length),m=new THREE.Matrix4();
+  walls.forEach(([x,y],i)=>{m.setPosition(x*CS+CS/2,H/2,y*CS+CS/2);im.setMatrixAt(i,m)});group.add(im);wallMesh=im;
+  [[.12,.06,'cb'],[.22,H-.11,'cn']].forEach(([hh,yy,id])=>{const mt=M[id]=new THREE.MeshLambertMaterial({color:$(id).value});
+    const b=new THREE.InstancedMesh(new THREE.BoxGeometry(CS+.08,hh,CS+.08),mt,walls.length);
+    walls.forEach(([x,y],i)=>{m.setPosition(x*CS+CS/2,yy,y*CS+CS/2);b.setMatrixAt(i,m)});group.add(b)});
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(W*CS,W*CS),M.cf=new THREE.MeshPhongMaterial({color:$('cf').value,map:floors[pf](),shininess:floorShine[pf],specular:0x6a5430}));
+  fl.rotation.x=-Math.PI/2;fl.position.set(W*CS/2,0,W*CS/2);group.add(fl);
+  const ce=new THREE.Mesh(new THREE.PlaneGeometry(W*CS,W*CS),M.cc=new THREE.MeshLambertMaterial({color:$('cc').value}));
+  ce.rotation.x=Math.PI/2;ce.position.set(W*CS/2,H,W*CS/2);group.add(ce);
+  /* LEDs: ceiling panels in each room + glowing cove line under the crown */
+  const ledMat=M.cl=new THREE.MeshBasicMaterial({color:$('cl').value});
+  M.leds=new THREE.Group();
+  const rooms=[];grid.forEach((r,y)=>r.forEach((v,x)=>{if(!v&&(x+y)%2===0)rooms.push([x,y])}));
+  const lp=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.4,1.4),ledMat,rooms.length);
+  rooms.forEach(([x,y],i)=>{m.makeRotationX(Math.PI/2);m.setPosition(x*CS+CS/2,H-.02,y*CS+CS/2);lp.setMatrixAt(i,m)});
+  const cove=new THREE.InstancedMesh(new THREE.BoxGeometry(CS+.1,.05,CS+.1),ledMat,walls.length);
+  walls.forEach(([x,y],i)=>{m.makeTranslation(x*CS+CS/2,H-.26,y*CS+CS/2);cove.setMatrixAt(i,m)});
+  M.leds.add(lp,cove);group.add(M.leds);setLed();
+  /* pictures */
+  const arts=userImgs.length?userImgs:defArt,ads=adImgs.length?adImgs:defAds,frameGeo=new THREE.BoxGeometry(1,1,.06);let ai=0,di=0;
+  walls.forEach(([x,y])=>{[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dz])=>{
+    const nx=x+dx,ny=y+dz;if(nx<0||ny<0||nx>=W||ny>=W||grid[ny][nx]||Math.random()>(lite?.28:.4))return;
+    const isAd=Math.random()<.3,s=isAd?ads[di++%ads.length]:arts[ai++%arts.length];
+    let w=2.4,h=w/s.a;if(h>1.9){h=1.9;w=h*s.a}
+    const cx=x*CS+CS/2+dx*(CS/2),cz=y*CS+CS/2+dz*(CS/2),ry=Math.atan2(dx,dz),cy=1.6;
+    const put=(mesh,o,yy,lx=0)=>{mesh.position.set(cx+dx*o+dz*lx,yy,cz+dz*o-dx*lx);mesh.rotation.y=ry;group.add(mesh);return mesh};
+    const fs=isAd?null:FR[sel[Math.floor(Math.random()*sel.length)]];
+    const pad=isAd?.05:fs.pad,bw=isAd?.1:fs.bw,ow=w+2*(pad+bw),oh=h+2*(pad+bw);
+    const fr=new THREE.Mesh(frameGeo,new THREE.MeshPhongMaterial(isAd?{color:0x15151a,emissive:0x5a4600}:{color:fs.color,shininess:70,specular:fs.spec||0x8a7a40}));
+    fr.scale.set(ow,oh,2);
+    if(!lite)put(new THREE.Mesh(new THREE.PlaneGeometry(ow+.9,oh+.9),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false})),.012,cy-.1,.06);
+    put(fr,.06,cy);
+    if(isAd){put(new THREE.Mesh(new THREE.PlaneGeometry(w+2*pad,h+2*pad),new THREE.MeshBasicMaterial({color:0x0b0b0d})),.13,cy)}
+    else{
+      if(fs.pattern&&!lite){const strip=(sw,sh,lx,ly)=>{const t=goldTex.clone();t.needsUpdate=true;t.repeat.set(sw/bw,sh/bw);
+        put(new THREE.Mesh(new THREE.PlaneGeometry(sw,sh),new THREE.MeshPhongMaterial({map:t,shininess:60,specular:0x776644})),.125,cy+ly,lx)};
+        strip(ow,bw,0,oh/2-bw/2);strip(ow,bw,0,-oh/2+bw/2);strip(bw,oh-2*bw,-ow/2+bw/2,0);strip(bw,oh-2*bw,ow/2-bw/2,0)}
+      if(fs.mat)put(new THREE.Mesh(new THREE.PlaneGeometry(w+2*pad,h+2*pad),new THREE.MeshBasicMaterial({color:fs.mat})),.127,cy);
+      if(fs.lipHi&&!lite)put(new THREE.Mesh(new THREE.PlaneGeometry(w+.12,h+.12),new THREE.MeshBasicMaterial({color:fs.lipHi})),.127,cy);
+      if(!lite)put(new THREE.Mesh(new THREE.PlaneGeometry(w+.03,h+.03),new THREE.MeshBasicMaterial({color:0x1a120a})),.13,cy)}
+    const dd=put(new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:s.t})),.135,cy);
+    dd.userData={ad:isAd,url:s.url,idx:s.idx,cx,cz,dx,dz,ry,ow,oh};pics.push(dd);
+  })});
+  goal=[(W-2)*CS+CS/2,(W-2)*CS+CS/2];
+  const gm=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,2.6,24),new THREE.MeshBasicMaterial({color:0x40e070,transparent:true,opacity:.6}));
+  gm.position.set(goal[0],1.3,goal[1]);group.add(gm);
+  if(fresh){px=pz=CS+CS/2;yaw=grid[1][2]===0?-Math.PI/2:0}
+}
+function setLed(){const on=$('led').checked;if(M.leds)M.leds.visible=on;amb.intensity=on?.95:.7}
+
+/* style form wiring */
+[['cw','wall'],['cf','cf'],['cc','cc'],['cb','cb'],['cn','cn']].forEach(([id,k])=>$(id).oninput=()=>{const mt=id==='cw'?M.wall:M[k];if(mt)mt.color.set($(id).value)});
+$('cl').oninput=()=>M.cl&&M.cl.color.set($('cl').value);
+$('led').onchange=setLed;
+$('pw').onchange=$('pf').onchange=()=>build(false);
+document.querySelectorAll('.fk').forEach(e=>e.onchange=()=>build(false));
+
+/* ---------- controls ---------- */
+const keys={};let fwd=0,trn=0,tilt=false,tb0=90,tbt=90,tgm=0,cal=false,gotTilt=false;
+addEventListener('keydown',e=>{if(!/INPUT|SELECT/.test(e.target.tagName))keys[e.code]=1});addEventListener('keyup',e=>keys[e.code]=0);
+const ray=new THREE.Raycaster();
+function openAd(u){const ok=v=>/^https?:\/\//i.test(v),p=($('ad'+u.idx)||{value:''}).value.trim(),c=$('al').value.trim(),own=u.idx===undefined?u.url:p,url=ok(own)?own:ok(c)?c:u.idx===undefined?'':u.url;
+  if(!ok(url)){const t=$('toast');t.textContent='No link set for this ad. Add it to the links file or the “All ads” field.';t.style.display='block';clearTimeout(openAd.k);openAd.k=setTimeout(()=>t.style.display='none',5000);return}
+  const w=window.open(url,'_blank');
+  if(w){w.opener=null;return}
+  const t=$('toast');t.textContent='';const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent='Open advertiser: '+url;t.appendChild(a);t.style.display='block';clearTimeout(openAd.k);openAd.k=setTimeout(()=>t.style.display='none',8000)}
+function flyTo(u){const d=Math.max(1.2,Math.min(1.95,Math.max(u.oh/2/.7,u.ow/2/(.7*cam.aspect))*1.05));
+  let dy=u.ry-yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));
+  fly={t:0,x0:px,z0:pz,x1:u.cx+u.dx*d,z1:u.cz+u.dz*d,y0:yaw,dy,p0:pitch}}
+cv.addEventListener('click',e=>{const locked=document.pointerLockElement===cv;
+  ray.setFromCamera(locked?new THREE.Vector2(0,0):new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),cam);
+  const hit=ray.intersectObjects([...pics,wallMesh],false)[0],u=hit&&hit.object.userData;
+  if(u&&u.ow&&hit.distance<14){u.ad?openAd(u):flyTo(u)}
+  else if(!('ontouchstart' in window)&&!locked)cv.requestPointerLock&&cv.requestPointerLock()});
+document.addEventListener('pointerlockchange',()=>$('xh').style.display=document.pointerLockElement===cv?'block':'none');
+addEventListener('mousemove',e=>{if(document.pointerLockElement===cv){yaw-=e.movementX*.0025;pitch=Math.max(-1,Math.min(1,pitch-e.movementY*.0025))}});
+let tx=null;
+cv.addEventListener('touchstart',e=>{tx=[e.touches[0].clientX,e.touches[0].clientY]});
+cv.addEventListener('touchmove',e=>{if(!tx)return;const t=e.touches[0];yaw-=(t.clientX-tx[0])*.005;pitch=Math.max(-1,Math.min(1,pitch-(t.clientY-tx[1])*.003));tx=[t.clientX,t.clientY]});
+const hold=(id,fn)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture&&b.setPointerCapture(e.pointerId);fn(1)});['pointerup','pointercancel'].forEach(n=>b.addEventListener(n,()=>fn(0)));b.addEventListener('contextmenu',e=>e.preventDefault())};
+hold('bf',v=>fwd=v);hold('bb',v=>fwd=-v);hold('bl',v=>trn=v);hold('br',v=>trn=-v);
+function blocked(x,z){const r=.45;
+  for(const[ox,oz]of[[-r,-r],[r,-r],[-r,r],[r,r]]){const gx=Math.floor((x+ox)/CS),gz=Math.floor((z+oz)/CS);if(gx<0||gz<0||gx>=W||gz>=W||grid[gz][gx])return true}
+  return false}
+const mm=$('mm').getContext('2d');
+function drawMap(){mm.clearRect(0,0,150,150);const s=150/W;
+  mm.fillStyle='rgba(0,0,0,.55)';mm.fillRect(0,0,150,150);mm.fillStyle='#bbb';
+  grid.forEach((r,y)=>r.forEach((v,x)=>{if(v)mm.fillRect(x*s,y*s,s+.5,s+.5)}));
+  mm.fillStyle='#40e070';mm.fillRect((W-2)*s,(W-2)*s,s,s);
+  const mx=px/CS*s,mz=pz/CS*s;mm.fillStyle='#ff6b3d';mm.beginPath();mm.arc(mx,mz,3.5,0,7);mm.fill();
+  mm.strokeStyle='#ff6b3d';mm.beginPath();mm.moveTo(mx,mz);mm.lineTo(mx-Math.sin(yaw)*9,mz-Math.cos(yaw)*9);mm.stroke()}
+let last=performance.now();
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  let tf=0,tr=0;if(tilt){const dz=(v,d,s)=>Math.abs(v)<d?0:Math.max(-1,Math.min(1,(v-Math.sign(v)*d)/s));tr=dz(tgm,10,30);tf=dz(tb0-tbt,10,25)}
+  const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)+fwd+tf,sd=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  yaw+=((keys.ArrowLeft?1:0)-(keys.ArrowRight?1:0)+trn-tr)*1.8*dt;
+  const sp=4*dt,vx=(-Math.sin(yaw)*f+Math.cos(yaw)*sd)*sp,vz=(-Math.cos(yaw)*f-Math.sin(yaw)*sd)*sp;
+  if(!blocked(px+vx,pz))px+=vx;if(!blocked(px,pz+vz))pz+=vz;
+  if(fly&&(fwd||trn||tf||tr||keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD||keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight))fly=null;
+  if(fly){fly.t=Math.min(1,fly.t+dt/.9);const e=fly.t*fly.t*(3-2*fly.t);px=fly.x0+(fly.x1-fly.x0)*e;pz=fly.z0+(fly.z1-fly.z0)*e;yaw=fly.y0+fly.dy*e;pitch=fly.p0*(1-e);if(fly.t>=1)fly=null}
+  if(renderer.xr.isPresenting){vrMove(dt);rig.position.set(px,0,pz);rig.rotation.y=yaw;lamp.position.set(px,2.4,pz)}
+  else{rig.position.set(0,0,0);rig.rotation.set(0,0,0);cam.position.set(px,1.6,pz);cam.rotation.set(pitch,yaw,0);lamp.position.set(px,2.4,pz)}
+  if(!done&&Math.hypot(px-goal[0],pz-goal[1])<1.2){done=true;$('msg').style.display='flex'}
+  drawMap();renderer.render(scene,cam)}
+function toggle(id,btn,name,key){const e=$(id),b=$(btn);
+  const f=()=>{const hid=e.style.display==='none';e.style.display=hid?'':'none';b.textContent=(hid?'Hide ':'Show ')+name+' ('+key+')'};
+  b.onclick=f;addEventListener('keydown',ev=>{if(ev.code==='Key'+key&&!/INPUT|SELECT/.test(ev.target.tagName))f()})}
+toggle('ui','tp','form','H');toggle('mm','tm','map','M');toggle('pad','tb','buttons','B');
+function onO(e){if(e.gamma==null)return;gotTilt=true;tgm=e.gamma;tbt=e.beta;if(cal){tb0=e.beta;cal=false}}
+$('tt').onclick=async()=>{const b=$('tt');
+  if(tilt){tilt=false;removeEventListener('deviceorientation',onO);b.textContent='Tilt: off';return}
+  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission&&await DeviceOrientationEvent.requestPermission()!=='granted'){b.textContent='Tilt: denied';return}}catch(e){b.textContent='Tilt: denied';return}
+  gotTilt=false;cal=true;tilt=true;addEventListener('deviceorientation',onO);b.textContent='Tilt: on';
+  setTimeout(()=>{if(!gotTilt){tilt=false;removeEventListener('deviceorientation',onO);b.textContent='Tilt unavailable'}},1500)};
+adData.forEach((a,i)=>{const r=document.createElement('div');r.className='row';r.innerHTML='<span>'+a[0]+'</span>';const inp=document.createElement('input');inp.id='ad'+i;inp.type='url';inp.placeholder='https://…';inp.style.cssText=$('al').style.cssText;inp.style.width='120px';r.appendChild(inp);$('adl').appendChild(r)});
+/* ---------- WebXR (Quest 3) ---------- */
+let xrSession=null,snapLock=false,pendingAd=null;const vv=new THREE.Vector3();
+function vrMove(dt){const ss=renderer.xr.getSession();if(!ss)return;
+  for(const src of ss.inputSources){const gp=src.gamepad;if(!gp)continue;const a=gp.axes,x=a[2]!==undefined?a[2]:a[0],y=a[3]!==undefined?a[3]:a[1];
+    if(src.handedness==='right'){if(Math.abs(x)>.7&&!snapLock){yaw-=Math.sign(x)*Math.PI/6;snapLock=true;fly=null}else if(Math.abs(x)<.3)snapLock=false}
+    else if(Math.hypot(x,y)>.15){fly=null;cam.getWorldDirection(vv);const l=Math.hypot(vv.x,vv.z)||1,fx=vv.x/l,fz=vv.z/l,sp=3*dt,mx=(fx*-y-fz*x)*sp,mz=(fz*-y+fx*x)*sp;
+      if(!blocked(px+mx,pz))px+=mx;if(!blocked(px,pz+mz))pz+=mz}}}
+for(let i=0;i<2;i++){const c=renderer.xr.getController(i);rig.add(c);
+  c.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-4)]),new THREE.LineBasicMaterial({color:0xffffff})));
+  c.addEventListener('select',()=>{const o=new THREE.Vector3(),d=new THREE.Vector3(0,0,-1);c.getWorldPosition(o);d.applyQuaternion(c.getWorldQuaternion(new THREE.Quaternion()));ray.set(o,d);
+    const hit=ray.intersectObjects([...pics,wallMesh],false)[0],u=hit&&hit.object.userData;
+    if(u&&u.ow&&hit.distance<14){if(u.ad)pendingAd=u;else flyTo(u)}})}
+$('vr').onclick=async()=>{const b=$('vr');if(xrSession){xrSession.end();return}
+  if(!navigator.xr){b.textContent='VR not supported';return}
+  try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+    xrSession=s;lite=true;renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);b.textContent='Exit VR';build(false);
+    s.addEventListener('end',()=>{xrSession=null;lite=false;b.textContent='Enter VR';build(false);if(pendingAd){openAd(pendingAd);pendingAd=null}})}
+  catch(e){b.textContent='VR unavailable'}};
+if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(!ok)$('vr').textContent='VR not available'}).catch(()=>{});
+build(true);renderer.setAnimationLoop(loop);loadAdverts();
+</script>
+</body>
+</html>
